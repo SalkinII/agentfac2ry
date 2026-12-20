@@ -1,0 +1,223 @@
+# Agent driven software factory - register (source of truth)
+# Concept: Chris, sketch "CN 18.12.2026". Register: v0.1, 2026-12-18.
+# Rules: ids are never reused or renumbered. Every item has an origin.
+# origin: sketch = on the hand-drawn sketch | chris = said by Chris in conversation
+#         claude = proposed by Claude (accepted by Chris unless the note says otherwise)
+# link types: next | feeds_back | linked_to | guards | supports
+# A link may point to an item id (A3) or a group id (A). A link carries its own
+# origin only when it differs from the origin of its item.
+version: "0.1"
+title: Agent driven software factory
+groups:
+  - {id: A, label: Product loop, origin: claude, note: "Top-left loop of the sketch. Reading it as the product level is Claude's interpretation."}
+  - {id: B, label: Component loop (once per component 1..n), origin: claude, note: "Bottom-left loop of the sketch. Reading it as the component level is Claude's interpretation."}
+  - {id: C, label: Guard rails, origin: sketch, note: "Block between the two loops. Governs global open ends."}
+  - {id: D, label: Open state-of-the-art questions, origin: sketch, note: "Each needs numbered, linked evidence (F3). All open."}
+  - {id: E, label: Targets, origin: sketch}
+  - {id: F, label: Rules, origin: sketch}
+items:
+  - id: A1
+    label: Narrative impulse
+    group: A
+    origin: sketch
+    links:
+      - {to: A2, type: next}
+  - id: A2
+    label: Structured planning
+    group: A
+    origin: sketch
+    review: human
+    links:
+      - {to: A3, type: next}
+  - id: A3
+    label: Enumerated plan
+    group: A
+    origin: sketch
+    links:
+      - {to: A4, type: next}
+      - {to: B1, type: next, origin: claude}
+  - id: A4
+    label: Enumerated prototype
+    group: A
+    origin: sketch
+    review: human
+    links:
+      - {to: A5, type: next}
+  - id: A5
+    label: Enumerated delta ledger
+    group: A
+    origin: sketch
+    note: "Records every open end left by an agent shortcut, with the ids of the plan items it deviates from. Triage: fix now or deprioritise. Deprioritised is not closed."
+    links:
+      - {to: A6, type: next, origin: claude}
+      - {to: D3, type: linked_to, origin: claude}
+  - id: A6
+    label: Closure check
+    group: A
+    origin: claude
+    note: "At each loop closure every still-open ledger entry is re-tested against what has been built since. If newer items depend on the same ids, the entry is promoted to structural and goes to human review. Close only by a fix or a recorded decision."
+    review: human
+    links:
+      - {to: A1, type: feeds_back, origin: sketch}
+      - {to: A2, type: feeds_back, origin: sketch}
+      - {to: D3, type: linked_to}
+  - id: B1
+    label: Structured planning
+    group: B
+    origin: sketch
+    review: human
+    links:
+      - {to: B2, type: next}
+  - id: B2
+    label: Enumerated plan
+    group: B
+    origin: sketch
+    links:
+      - {to: A3, type: linked_to}
+      - {to: B3, type: next}
+  - id: B3
+    label: Enumerated architecture
+    group: B
+    origin: sketch
+    review: human
+    links:
+      - {to: B4, type: next}
+  - id: B4
+    label: Enumerated service prototype
+    group: B
+    origin: sketch
+    links:
+      - {to: B5, type: next}
+  - id: B5
+    label: Enumerated delta ledger
+    group: B
+    origin: sketch
+    note: "Same as A5, at component level, deviating from plan or architecture ids."
+    links:
+      - {to: B6, type: next, origin: claude}
+      - {to: D3, type: linked_to, origin: claude}
+  - id: B6
+    label: Closure check
+    group: B
+    origin: claude
+    note: "Same as A6, at component level. Open ends that looked local and became structural are escalated to the product loop."
+    review: human
+    links:
+      - {to: A1, type: feeds_back, origin: sketch}
+      - {to: A2, type: feeds_back, origin: sketch}
+      - {to: D3, type: linked_to}
+  - id: C1
+    label: Architecture decision records (ADR)
+    group: C
+    origin: sketch
+    links:
+      - {to: A, type: guards}
+      - {to: B, type: guards}
+  - id: C2
+    label: Quality assurance
+    group: C
+    origin: sketch
+    links:
+      - {to: A, type: guards}
+      - {to: B, type: guards}
+  - id: C3
+    label: Deterministic outputs
+    group: C
+    origin: sketch
+    links:
+      - {to: A, type: guards}
+      - {to: B, type: guards}
+  - id: C4
+    label: Spec-driven development (SDD)
+    group: C
+    origin: sketch
+    note: "Sketch says SDD. Expansion is Claude's reading."
+    links:
+      - {to: A, type: guards}
+      - {to: B, type: guards}
+  - id: C5
+    label: Test-driven development (TDD)
+    group: C
+    origin: sketch
+    links:
+      - {to: A, type: guards}
+      - {to: B, type: guards}
+  - id: D1
+    label: Human-review interfaces
+    group: D
+    origin: sketch
+    note: "Evidence wanted: human-computer interface."
+    links:
+      - {to: A2, type: supports, origin: claude}
+      - {to: A4, type: supports, origin: claude}
+      - {to: B1, type: supports, origin: claude}
+      - {to: B3, type: supports, origin: claude}
+  - id: D2
+    label: Architecture design
+    group: D
+    origin: sketch
+    note: "Evidence wanted: scale transit (clarified by Chris). Reading it as how designs hold when moving between scales is Claude's, not yet confirmed."
+    links:
+      - {to: B3, type: supports, origin: claude}
+  - id: D3
+    label: LLM wiki
+    group: D
+    origin: sketch
+    note: "Evidence wanted: information retrieval, curation, cyclical structures for closure over global runs, outcome check."
+    links:
+      - {to: A6, type: supports, origin: claude}
+      - {to: B6, type: supports, origin: claude}
+  - id: D4
+    label: Coding drift prevention
+    group: D
+    origin: sketch
+    note: "Patterns, local and global (clarified by Chris)."
+    links:
+      - {to: C, type: supports, origin: claude}
+  - id: D5
+    label: Security in agentic patterns
+    group: D
+    origin: sketch
+    links:
+      - {to: E1, type: supports, origin: claude}
+  - id: D6
+    label: Graph linkage (LinkML?)
+    group: D
+    origin: sketch
+    links:
+      - {to: D3, type: supports}
+  - id: E1
+    label: Minimise attack surface
+    group: E
+    origin: sketch
+  - id: E2
+    label: Minimise run cost
+    group: E
+    origin: sketch
+  - id: E3
+    label: Maximise efficiency
+    group: E
+    origin: sketch
+  - id: E4
+    label: Maximise UX and UI appeal
+    group: E
+    origin: sketch
+  - id: F1
+    label: Same pattern for agent and skill development
+    group: F
+    origin: sketch
+    links:
+      - {to: A, type: linked_to}
+      - {to: B, type: linked_to}
+  - id: F2
+    label: "Priority 1: use permissive open source. Priority 2: build open source"
+    group: F
+    origin: sketch
+    note: "Second half cut off on the sketch, completed by Chris."
+  - id: F3
+    label: Every source is numbered and linked to the items it supports
+    group: F
+    origin: chris
+    note: "According to best practices."
+    links:
+      - {to: D, type: linked_to}

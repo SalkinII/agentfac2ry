@@ -1,0 +1,13 @@
+repos:
+  - repo: local
+    hooks:
+      - id: factory-registry
+        name: Validate factory registry
+        entry: python3 factory_schema.py factory-register.yaml --check
+        language: system
+        pass_filenames: false
+      - id: factory-tests
+        name: Run factory workflow tests
+        entry: python3 -m unittest discover -s tests -v
+        language: system
+        pass_filenames: false
