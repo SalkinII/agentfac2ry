@@ -12,7 +12,8 @@ registered in `factory-register.yaml` as group G.
 - `instructions.md` — the agent's standing instructions (workflow + hard rules).
 - `skills/` — the four design skills (`design-brief`, `frontend-design`,
   `visual-verify`, `ui-review`), shipped with the deploy and mirrored here for
-  any coding agent. Also published to the Studio AI Registry for Vibe Work.
+  any coding agent. To reuse them through the Studio AI Registry, share each
+  skill with the workspace and use **Publish to Vibe** on its Studio details page.
 - `tools.py` — the `get_figma_context` tool (Figma REST, read-only).
 - `brief.py`, `figma_client.py` — stdlib-only parsing/client helpers, covered by
   `tests/test_design_agent.py`.
