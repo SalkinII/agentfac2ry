@@ -15,6 +15,7 @@ groups:
   - {id: D, label: Open state-of-the-art questions, origin: sketch, note: "Each needs numbered, linked evidence (F3). All open."}
   - {id: E, label: Targets, origin: sketch}
   - {id: F, label: Rules, origin: sketch}
+  - {id: G, label: Design system (Vibe UI design agent), origin: chris, note: "Added 2026-12-20 with the UI design agent plan approved by Chris in conversation. Code: design_agent/."}
 items:
   - id: A1
     label: Narrative impulse
@@ -221,3 +222,43 @@ items:
     note: "According to best practices."
     links:
       - {to: D, type: linked_to}
+  - id: G1
+    label: design-brief skill (DESIGN.md plan before code)
+    group: G
+    origin: chris
+    links:
+      - {to: G2, type: next}
+      - {to: E4, type: supports}
+  - id: G2
+    label: frontend-design skill (distinctive implementation)
+    group: G
+    origin: chris
+    links:
+      - {to: G3, type: next}
+      - {to: E4, type: supports}
+  - id: G3
+    label: visual-verify skill (Playwright screenshot loop)
+    group: G
+    origin: chris
+    links:
+      - {to: G4, type: next}
+      - {to: C2, type: supports}
+  - id: G4
+    label: ui-review skill (pre-PR audit)
+    group: G
+    origin: chris
+    links:
+      - {to: C2, type: supports}
+      - {to: E4, type: supports}
+  - id: G5
+    label: design-agent (managed agent, mistral-large-4, draft PRs only)
+    group: G
+    origin: chris
+    review: human
+    note: "Agents SDK; github_app connector as the session user; FIGMA_TOKEN workspace secret; never merges."
+    links:
+      - {to: G1, type: linked_to}
+      - {to: G2, type: linked_to}
+      - {to: G3, type: linked_to}
+      - {to: G4, type: linked_to}
+      - {to: E4, type: supports}

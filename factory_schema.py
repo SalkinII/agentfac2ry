@@ -121,7 +121,7 @@ ORIGIN_STYLE = {
     "claude": "strokeColor=#A85F1F;dashed=1;dashPattern=2 3;",
 }
 # column, order within column
-COLUMNS = [["A", "C", "B"], ["D"], ["E", "F"]]
+COLUMNS = [["A", "C", "B"], ["D"], ["E", "F"], ["G"]]
 FLOW = {"next", "feeds_back"}
 
 

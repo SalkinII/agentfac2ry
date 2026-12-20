@@ -14,6 +14,13 @@ bundled human decision handoffs.
 
 See [WORKFLOW.md](WORKFLOW.md) for the complete Vibe-driven run procedure.
 
+## Design agent
+
+[design_agent/](design_agent/README.md) holds a Mistral Agents SDK agent that
+turns a UI brief into a screenshot-verified draft pull request, plus the four
+design skills it uses (`design-brief`, `frontend-design`, `visual-verify`,
+`ui-review`). Registered in the factory register as group G (supports E4).
+
 ## Quick start
 
 ```bash
