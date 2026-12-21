@@ -4,6 +4,11 @@
 The registry is the source of truth for the workflow definition. Runtime state,
 ledger entries, handoffs, and decisions are small Git-tracked artifacts so a
 later run can load only the information it needs.
+
+The LLM wiki under factory/wiki/ is a personal cross-project knowledge hub:
+immutable raw sources, LLM-maintained pages, a single entry point (index.md),
+and an append-only log.md. Wiki commands persist registrations and log entries
+and run structural health checks; conventions live in factory/wiki/SCHEMA.md.
 """
 
 import argparse
@@ -26,6 +31,13 @@ DECISION_STATUSES = {
     "escalate": "escalated",
     "close": "closed",
 }
+WIKI_LOG_KINDS = ("ingest", "query", "lint", "note")
+WIKI_LOG_PATTERN = re.compile(r"^## \[\d{4}-\d{2}-\d{2}\] (ingest|query|lint|note) \| .+$")
+WIKI_LINK_PATTERN = re.compile(r"\[[^\]]*\]\(([^)]+\.md)\)")
+WIKI_COMMENT_PATTERN = re.compile(r"<!--.*?-->", re.DOTALL)
+WIKI_INDEX_FALLBACK = "# Wiki index\n\nSingle entry point of the wiki; see SCHEMA.md.\n"
+WIKI_LOG_FALLBACK = "# Wiki log\n\nAppend-only chronological log; see SCHEMA.md.\n"
+WIKI_SCHEMA_FALLBACK = "# Wiki schema\n\nConventions for the LLM wiki maintainer.\n"
 
 
 def utc_now():
@@ -488,6 +500,229 @@ def status(root, run_id):
     }
 
 
+def wiki_root(root):
+    return root / "factory" / "wiki"
+
+
+def wiki_sources_path(root):
+    return wiki_root(root) / "sources.json"
+
+
+def load_wiki_sources(root):
+    return read_json(wiki_sources_path(root), {"version": 1, "sources": []})
+
+
+def save_wiki_sources(root, sources):
+    write_json(wiki_sources_path(root), sources)
+
+
+def init_wiki(root):
+    root = root.resolve()
+    created = []
+    wiki = wiki_root(root)
+    for directory in ("raw", "pages"):
+        path = wiki / directory
+        if not path.exists():
+            path.mkdir(parents=True)
+            created.append(str(path.relative_to(root)))
+    defaults = {
+        "index.md": WIKI_INDEX_FALLBACK,
+        "log.md": WIKI_LOG_FALLBACK,
+        "SCHEMA.md": WIKI_SCHEMA_FALLBACK,
+    }
+    for name, content in defaults.items():
+        path = wiki / name
+        if not path.exists():
+            path.write_text(content, encoding="utf-8")
+            created.append(str(path.relative_to(root)))
+    if not wiki_sources_path(root).exists():
+        save_wiki_sources(root, {"version": 1, "sources": []})
+        created.append(str(wiki_sources_path(root).relative_to(root)))
+    return {"wiki": str(wiki.relative_to(root)), "created": created}
+
+
+def append_wiki_log(root, kind, summary):
+    if kind not in WIKI_LOG_KINDS:
+        raise ValueError(f"log kind must be one of: {', '.join(WIKI_LOG_KINDS)}")
+    if not summary.strip():
+        raise ValueError("log summary must not be empty")
+    init_wiki(root)
+    line = f"## [{utc_now()[:10]}] {kind} | {summary.strip()}"
+    with (wiki_root(root) / "log.md").open("a", encoding="utf-8") as handle:
+        handle.write(line + "\n\n")
+    return line
+
+
+def log_wiki_event(root, kind, summary):
+    if kind == "ingest":
+        raise ValueError("ingest entries are created by wiki-ingest")
+    return append_wiki_log(root, kind, summary)
+
+
+def ingest_wiki_source(root, source, title, topic=None, links=None):
+    root = root.resolve()
+    init_wiki(root)
+    raw_dir = (wiki_root(root) / "raw").resolve()
+    path = (root / source).resolve()
+    try:
+        path.relative_to(raw_dir)
+    except ValueError:
+        raise ValueError("source must be a file inside factory/wiki/raw/") from None
+    if not path.is_file():
+        raise ValueError(f"source not found: {source}")
+    if not title.strip():
+        raise ValueError("source title must not be empty")
+    for link in links or []:
+        validate_id(link, "link")
+
+    sources = load_wiki_sources(root)
+    key = str(path.relative_to(root))
+    if any(item["path"] == key for item in sources["sources"]):
+        raise ValueError(f"source already registered: {key}")
+    numbers = []
+    for item in sources["sources"]:
+        match = re.fullmatch(r"S-(\d+)", item.get("id", ""))
+        if match:
+            numbers.append(int(match.group(1)))
+    entry = {
+        "id": f"S-{max(numbers, default=0) + 1:03d}",
+        "title": title.strip(),
+        "path": key,
+        "topic": topic,
+        "links": list(links or []),
+        "ingested_at": utc_now(),
+    }
+    sources["sources"].append(entry)
+    save_wiki_sources(root, sources)
+    append_wiki_log(root, "ingest", f"{entry['id']} | {entry['title']}")
+    return entry
+
+
+def wiki_markdown_links(path):
+    text = WIKI_COMMENT_PATTERN.sub("", path.read_text(encoding="utf-8"))
+    return WIKI_LINK_PATTERN.findall(text)
+
+
+def wiki_normalize(value):
+    return re.sub(r"[^a-z0-9]", "", value.lower())
+
+
+def lint_wiki(root):
+    root = root.resolve()
+    init_wiki(root)
+    wiki = wiki_root(root).resolve()
+    findings = []
+
+    def resolve_link(base, target):
+        candidate = (base.parent / target).resolve()
+        try:
+            candidate.relative_to(wiki)
+        except ValueError:
+            return None
+        return candidate
+
+    pages = sorted(path for path in (wiki / "pages").glob("*.md") if path.is_file())
+    index_path = wiki / "index.md"
+    indexed = set()
+    for target in wiki_markdown_links(index_path):
+        resolved = resolve_link(index_path, target)
+        if resolved is None or not resolved.exists():
+            findings.append({"kind": "broken-link", "detail": f"index.md -> {target}"})
+        else:
+            indexed.add(resolved)
+
+    inbound = {page: 0 for page in pages}
+    for page in pages:
+        for target in wiki_markdown_links(page):
+            resolved = resolve_link(page, target)
+            if resolved is None or not resolved.exists():
+                findings.append({"kind": "broken-link", "detail": f"{page.name} -> {target}"})
+            elif resolved in inbound and resolved != page:
+                inbound[resolved] += 1
+    for page in pages:
+        if page not in indexed and inbound[page] == 0:
+            findings.append({"kind": "orphan-page", "detail": page.name})
+        elif page not in indexed:
+            findings.append({"kind": "unlisted-page", "detail": page.name})
+
+    seen_stems = {}
+    seen_titles = {}
+    for page in pages:
+        stem = wiki_normalize(page.stem)
+        if stem in seen_stems:
+            findings.append(
+                {"kind": "duplicate-name", "detail": f"{seen_stems[stem]} vs {page.name}"}
+            )
+        else:
+            seen_stems[stem] = page.name
+        heading = next(
+            (
+                line[2:].strip()
+                for line in page.read_text(encoding="utf-8").splitlines()
+                if line.startswith("# ")
+            ),
+            page.stem,
+        )
+        title = wiki_normalize(heading)
+        if title in seen_titles:
+            findings.append(
+                {
+                    "kind": "duplicate-name",
+                    "detail": f"title '{heading}' in {seen_titles[title]} and {page.name}",
+                }
+            )
+        else:
+            seen_titles[title] = page.name
+
+    sources = load_wiki_sources(root)
+    registered = set()
+    for item in sources["sources"]:
+        registered.add(item["path"])
+        if not (root / item["path"]).is_file():
+            findings.append(
+                {"kind": "missing-source-file", "detail": f"{item['id']} {item['path']}"}
+            )
+    for path in sorted((wiki / "raw").glob("**/*")):
+        if path.is_file() and path.name != ".gitkeep":
+            key = str(path.resolve().relative_to(root))
+            if key not in registered:
+                findings.append({"kind": "unregistered-source", "detail": key})
+
+    for line in (wiki / "log.md").read_text(encoding="utf-8").splitlines():
+        if line.startswith("## [") and not WIKI_LOG_PATTERN.match(line):
+            findings.append({"kind": "malformed-log", "detail": line})
+
+    return {
+        "findings": findings,
+        "counts": {
+            "pages": len(pages),
+            "sources": len(sources["sources"]),
+            "findings": len(findings),
+        },
+    }
+
+
+def wiki_status(root):
+    root = root.resolve()
+    init_wiki(root)
+    wiki = wiki_root(root)
+    sources = load_wiki_sources(root)
+    pages = sorted((wiki / "pages").glob("*.md"))
+    log_lines = [
+        line
+        for line in (wiki / "log.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("## [")
+    ]
+    topics = sorted({item["topic"] for item in sources["sources"] if item.get("topic")})
+    return {
+        "sources": len(sources["sources"]),
+        "pages": len(pages),
+        "topics": topics,
+        "recent_log": log_lines[-5:],
+        "open_findings": len(lint_wiki(root)["findings"]),
+    }
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="repository root")
@@ -529,6 +764,28 @@ def build_parser():
 
     show = commands.add_parser("status", help="show run state and open ledger entries")
     show.add_argument("run_id")
+
+    commands.add_parser("wiki-init", help="create the wiki skeleton if missing")
+
+    ingest = commands.add_parser("wiki-ingest", help="register a raw source in the wiki")
+    ingest.add_argument("source", help="path of the source file inside factory/wiki/raw/")
+    ingest.add_argument("--title", required=True)
+    ingest.add_argument("--topic")
+    ingest.add_argument(
+        "--link",
+        action="append",
+        dest="links",
+        help="registry id the source supports (rule F3); repeatable",
+    )
+
+    log = commands.add_parser("wiki-log", help="append a query, lint, or note entry to the wiki log")
+    log.add_argument("kind", choices=("query", "lint", "note"))
+    log.add_argument("summary")
+
+    lint = commands.add_parser("wiki-lint", help="structural health check of the wiki")
+    lint.add_argument("--strict", action="store_true", help="exit 1 when findings exist")
+
+    commands.add_parser("wiki-status", help="show wiki counts and recent log entries")
     return parser
 
 
@@ -558,6 +815,16 @@ def main(argv=None):
             result = resume_run(root, args.run_id)
         elif args.command == "status":
             result = status(root, args.run_id)
+        elif args.command == "wiki-init":
+            result = init_wiki(root)
+        elif args.command == "wiki-ingest":
+            result = ingest_wiki_source(root, args.source, args.title, args.topic, args.links)
+        elif args.command == "wiki-log":
+            result = {"entry": log_wiki_event(root, args.kind, args.summary)}
+        elif args.command == "wiki-lint":
+            result = lint_wiki(root)
+        elif args.command == "wiki-status":
+            result = wiki_status(root)
         else:
             parser.error(f"unknown command: {args.command}")
     except (ValueError, FileNotFoundError, json.JSONDecodeError) as error:
@@ -566,6 +833,8 @@ def main(argv=None):
     if isinstance(result, Path):
         result = str(result)
     print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
+    if args.command == "wiki-lint" and args.strict and result["findings"]:
+        return 1
     return 0
 
 

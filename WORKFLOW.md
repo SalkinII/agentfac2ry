@@ -111,3 +111,12 @@ or unrelated local entries from other runs into the model context.
 
 Pre-commit hooks and GitHub Actions run the registry check and test suite.
 These are executable guardrails; prompting constraints are only supplementary.
+
+## Wiki
+
+The LLM wiki under `factory/wiki/` is the personal cross-project knowledge hub
+(register item D3). Its conventions live in `factory/wiki/SCHEMA.md`. The
+runtime persists source registrations and log entries (`wiki-ingest`,
+`wiki-log`) and runs structural health checks (`wiki-lint`, with `--strict`
+for a non-zero exit on findings). Closure checks (A6, B6) can query the wiki
+via `index.md` instead of loading full run history into the model context.
